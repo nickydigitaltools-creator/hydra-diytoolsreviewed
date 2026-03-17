@@ -1,0 +1,53 @@
+name: Hydra Zero-Key Daily Publisher
+
+on:
+  schedule:
+    # Runs every day at 00:00 UTC
+    - cron: '0 0 * * *'
+  workflow_dispatch:  # Allows manual triggering from GitHub UI
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          pip install requests
+
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          # Start Ollama server in the background
+          ollama serve &
+          # Wait for server to start
+          sleep 10
+
+      - name: Pull Local LLM Model
+        # Using a small model to fit within GitHub Actions runner limits
+        run: |
+          ollama pull llama3.2:1b
+
+      - name: Run Hydra Content Generator
+        env:
+          OLLAMA_MODEL: llama3.2:1b
+        run: |
+          python scripts/hydra_zero_key_generator.py
+
+      - name: Commit and Push New Articles
+        run: |
+          git config --global user.name "Hydra AI Bot"
+          git config --global user.email "bot@hydra.ai"
+          git add .
+          git diff --staged --quiet || git commit -m "Auto-publish: Daily Hydra articles $(date +'%Y-%m-%d')"
+          git push
